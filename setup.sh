@@ -405,8 +405,8 @@ USER_SCRIPT
         queue_desktop_task panel kde-panel.sh "$profile" "${enabled[qgis]}" "${enabled[vscode]}" "${enabled[spotify]}"
     fi
     if has shortcuts; then
-        # PORTABILITY: KDE KGlobalAccel/KWin action IDs and Qt 6 Python bindings.
-        # Not GNOME shortcuts; validate API/action IDs on other Plasma versions.
+        # PORTABILITY: Plasma 6 virtual desktop and shortcut D-Bus APIs.
+        # Shortcut bindings use KWin action IDs and Qt 6 Python bindings.
         apt_install dolphin python3-dbus python3-pyqt6
         queue_desktop_task shortcuts kde-shortcuts.py
     fi

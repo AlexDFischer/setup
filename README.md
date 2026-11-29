@@ -75,14 +75,18 @@ launcher names are supported. No Zed pin is added. A panel config backup is save
 If no suitable bottom panel exists, the helper reports that and retains its
 startup entry; it does not create a panel or change its layout.
 
+The `shortcuts` component configures five KDE virtual desktops in one row.
+Win+1 through Win+9 switch to the corresponding desktop when it exists, and
+Win+Shift with the same number keys moves the active window there on a US
+keyboard layout. These desktop shortcuts take over the matching Plasma
+task-manager bindings.
+
 KDE window shortcuts are Win+Up to maximize, Win+Down to minimize,
 Win+Shift+arrows to move to a monitor in that direction, and Win+Left/Right to
 tile. Ctrl+Alt+F opens Dolphin. Competing default window bindings are cleared.
 Calculator and activity-switching bindings are not migrated; other shortcuts
 remain unchanged.
-A failed assignment attempts to restore the previous bindings. This component
-migrates the requested window bindings and Dolphin launcher, not every
-application shortcut.
+A failed assignment attempts to restore the previous bindings.
 
 Panel and shortcut helpers apply to a running KDE session when available;
 otherwise a one-time autostart entry applies them at login and removes itself
