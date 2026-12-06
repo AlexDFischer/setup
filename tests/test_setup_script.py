@@ -24,6 +24,10 @@ class ScriptTests(unittest.TestCase):
             self.assertNotIn('  -> Spotify', result.stdout)
         result = self.run_setup('--work', '--only=folders,shell-path', '--dry-run')
         self.assertEqual(result.stdout, 'Profile: work\n  folders\n  shell-path\n')
+        result = self.run_setup('--work', '--only=vscode-tabs', '--dry-run')
+        self.assertEqual(result.stdout, 'Profile: work\n  vscode-tabs\n')
+        result = self.run_setup('--personal', '--without-vscode-tabs', '--dry-run')
+        self.assertNotIn('  vscode-tabs\n', result.stdout)
 
     def test_invalid_flags_and_forbidden_work_apps(self):
         for args in [(), ('--personal', '--work'), ('--work', '--with-qgis'), ('--work', '--only=signal'), ('--work', '--with-unknown')]:

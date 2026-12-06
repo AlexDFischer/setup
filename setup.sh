@@ -23,7 +23,8 @@ Signal/QGIS cannot be enabled with --work. Disabling a component does not uninst
 Components:
   base, graphics, latex, cave, uv, oomd, zram, inotify, folders, wine, keyd,
   shell-path, claude, codex, signal, qgis, git, git-identity, spotify,
-  anaconda, python-packages, prince, vscode, date-locale, panel, shortcuts
+  anaconda, python-packages, prince, vscode, vscode-tabs, date-locale, panel,
+  shortcuts
 
 Base includes shared build/Python tools, Chromium, Cheese, and GParted.
 Each component installs its own runtime prerequisites even without base.
@@ -35,7 +36,7 @@ HELP
 
 components=(base graphics latex cave uv oomd zram inotify folders wine keyd shell-path
             claude codex signal qgis git git-identity spotify anaconda
-            python-packages prince vscode date-locale panel shortcuts)
+            python-packages prince vscode vscode-tabs date-locale panel shortcuts)
 declare -A enabled=() overrides=()
 profile='' dry_run=false assume_yes=false only=''
 
@@ -377,6 +378,9 @@ Signed-By: /usr/share/keyrings/microsoft.gpg
 CONFIG
         apt-get update
         apt_install code
+    fi
+    if has vscode-tabs; then
+        as_user /usr/bin/python3 "$script_directory/setup-home.py" vscode-tabs
     fi
     if has date-locale; then
         # PORTABILITY: Debian locale generation plus KDE Plasma 6 configuration.

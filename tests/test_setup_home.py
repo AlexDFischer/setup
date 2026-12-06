@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -126,3 +127,38 @@ class HomeTests(unittest.TestCase):
             home_setup.shell_path(home)
             self.assertTrue((home / '.bashrc').is_symlink())
             self.assertIn('export EXISTING=1', real.read_text())
+
+    def test_vscode_tabs_creates_and_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / '.config'
+            home_setup.vscode_tabs(config)
+            path = config / 'Code/User/keybindings.json'
+            data = json.loads(path.read_text())
+            self.assertEqual(data, [
+                {'key': 'ctrl+tab', 'command': 'workbench.action.nextEditor'},
+                {'key': 'ctrl+shift+tab', 'command': 'workbench.action.previousEditor'},
+            ])
+            home_setup.vscode_tabs(config)
+            self.assertFalse(path.with_name('keybindings.json.before-system-setup').exists())
+
+    def test_vscode_tabs_preserves_other_bindings_and_parses_jsonc(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / '.config'
+            path = config / 'Code/User/keybindings.json'
+            path.parent.mkdir(parents=True)
+            original = '''// Place your key bindings in this file to override the defaults
+[
+    /* keep comment-like string below */
+    {"key": "ctrl+k", "command": "custom.cmd", "when": "url == 'http://example.com'"},
+    {"key": "Ctrl+Tab", "command": "workbench.action.quickOpenPreviousRecentlyUsedEditorInGroup"},
+]
+'''
+            path.write_text(original)
+            home_setup.vscode_tabs(config)
+            data = json.loads(path.read_text())
+            self.assertEqual(data, [
+                {'key': 'ctrl+k', 'command': 'custom.cmd', 'when': "url == 'http://example.com'"},
+                {'key': 'ctrl+tab', 'command': 'workbench.action.nextEditor'},
+                {'key': 'ctrl+shift+tab', 'command': 'workbench.action.previousEditor'},
+            ])
+            self.assertEqual(path.with_name('keybindings.json.before-system-setup').read_text(), original)

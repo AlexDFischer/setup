@@ -2,8 +2,10 @@
 """Repeatable changes to the invoking user's files; never run as root."""
 import argparse
 import errno
+import json
 import os
 from pathlib import Path
+import re
 import shutil
 import urllib.parse
 import xml.etree.ElementTree as ET
@@ -16,6 +18,12 @@ XBEL_NAMESPACES = {
     'kdepriv': 'http://www.kde.org/kdepriv',
     'mime': 'http://www.freedesktop.org/standards/shared-mime-info',
 }
+VSCODE_TAB_BINDINGS = (
+    {'key': 'ctrl+tab', 'command': 'workbench.action.nextEditor'},
+    {'key': 'ctrl+shift+tab', 'command': 'workbench.action.previousEditor'},
+)
+_JSONC_COMMENT_RE = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*[\s\S]*?\*/')
+_TRAILING_COMMA_RE = re.compile(r'"(?:\\.|[^"\\])*"|,(?=\s*[\]}])')
 
 
 def backup(path):
@@ -161,9 +169,36 @@ fi
 """)
 
 
+def _parse_jsonc_list(text):
+    stripped = _JSONC_COMMENT_RE.sub(lambda m: m.group(0) if m.group(0).startswith('"') else '', text)
+    stripped = _TRAILING_COMMA_RE.sub(lambda m: m.group(0) if m.group(0).startswith('"') else '', stripped)
+    if not stripped.strip():
+        return []
+    data = json.loads(stripped)
+    if not isinstance(data, list):
+        raise RuntimeError('Expected a JSON array in VSCode keybindings.json')
+    return data
+
+
+def vscode_tabs(config_home):
+    """Configure VSCode Ctrl+Tab / Ctrl+Shift+Tab to switch tabs left/right like a browser."""
+    path = config_home / 'Code' / 'User' / 'keybindings.json'
+    existing_text = path.read_text() if path.exists() else None
+    entries = _parse_jsonc_list(existing_text) if existing_text is not None else []
+    managed_keys = {binding['key'] for binding in VSCODE_TAB_BINDINGS}
+    filtered = [
+        entry for entry in entries
+        if not (isinstance(entry, dict) and str(entry.get('key', '')).lower() in managed_keys)
+    ]
+    updated = filtered + [dict(binding) for binding in VSCODE_TAB_BINDINGS]
+    text = json.dumps(updated, indent=4) + '\n'
+    if existing_text != text:
+        write_file(path, text)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['folders', 'places', 'shell-path', 'base-env'])
+    parser.add_argument('action', choices=['folders', 'places', 'shell-path', 'base-env', 'vscode-tabs'])
     args = parser.parse_args()
     if os.geteuid() == 0:
         parser.error('Run as the desktop user, without sudo')
@@ -174,6 +209,8 @@ def main():
         places(home, Path(os.environ.get('XDG_DATA_HOME', str(home / '.local/share'))))
     elif args.action == 'shell-path':
         shell_path(home)
+    elif args.action == 'vscode-tabs':
+        vscode_tabs(Path(os.environ.get('XDG_CONFIG_HOME', str(home / '.config'))))
     else:
         base_env(home)
 

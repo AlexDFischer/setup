@@ -105,6 +105,11 @@ and persists it in `/etc/sysctl.d/99-inotify.conf` for subsequent boots. It is
 enabled in both profiles; use `--without-inotify` to skip it. The watch limit
 is unchanged.
 
+The `vscode-tabs` component configures VSCode's `~/.config/Code/User/keybindings.json`
+so `Ctrl+Tab` and `Ctrl+Shift+Tab` switch to the next (right) and previous (left)
+editor tab like browser tabs. It is enabled in both profiles; use
+`--without-vscode-tabs` to skip it.
+
 ## Checks
 
 These checks do not install software or alter live desktop settings:
