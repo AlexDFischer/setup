@@ -22,8 +22,8 @@ Signal/QGIS cannot be enabled with --work. Disabling a component does not uninst
 
 Components:
   base, graphics, latex, cave, uv, oomd, zram, inotify, folders, wine, keyd,
-  shell-path, claude, codex, signal, qgis, git, git-identity, spotify,
-  anaconda, python-packages, prince, vscode, vscode-tabs, zed, zed-tabs,
+  shell-path, claude, codex, agy, signal, qgis, git, git-identity, spotify,
+  anaconda, python-packages, prince, typst, vscode, vscode-tabs, zed, zed-tabs,
   konsole-tabs, date-locale, animations, panel, shortcuts
 
 Base includes shared build/Python tools, Chromium, Cheese, and GParted.
@@ -35,8 +35,8 @@ HELP
 }
 
 components=(base graphics latex cave uv oomd zram inotify folders wine keyd shell-path
-            claude codex signal qgis git git-identity spotify anaconda
-            python-packages prince vscode vscode-tabs zed zed-tabs konsole-tabs date-locale animations panel shortcuts)
+            claude codex agy signal qgis git git-identity spotify anaconda
+            python-packages prince typst vscode vscode-tabs zed zed-tabs konsole-tabs date-locale animations panel shortcuts)
 declare -A enabled=() overrides=()
 profile='' dry_run=false assume_yes=false only=''
 
@@ -303,6 +303,10 @@ CONFIG
         apt_install nodejs npm
         env -u NPM_CONFIG_PREFIX -u npm_config_prefix npm install --global --prefix /usr/local @openai/codex
     fi
+    if has agy; then
+        download https://antigravity.google/cli/install.sh "$work_directory/agy.sh"
+        as_user bash -s < "$work_directory/agy.sh"
+    fi
     if has signal; then
         install_key https://updates.signal.org/desktop/apt/keys.asc /usr/share/keyrings/signal-desktop-keyring.gpg
         download https://updates.signal.org/static/desktop/apt/signal-desktop.sources "$work_directory/signal.sources"
@@ -395,6 +399,15 @@ USER_SCRIPT
         download https://www.princexml.com/download/prince_16.2-1_debian13_amd64.deb "$work_directory/prince.deb"
         chmod 0644 "$work_directory/prince.deb"
         apt_install "$work_directory/prince.deb"
+    fi
+    if has typst; then
+        # PORTABILITY: amd64 static musl binary from Typst's GitHub releases.
+        apt_install xz-utils
+        download https://github.com/typst/typst/releases/latest/download/typst-x86_64-unknown-linux-musl.tar.xz "$work_directory/typst.tar.xz"
+        mkdir -p "$work_directory/typst"
+        tar -xf "$work_directory/typst.tar.xz" -C "$work_directory/typst"
+        as_user mkdir -p "$setup_home/.local/bin"
+        as_user install -m 0755 "$work_directory/typst/typst-x86_64-unknown-linux-musl/typst" "$setup_home/.local/bin/typst"
     fi
     if has vscode; then
         # PORTABILITY: Microsoft's stable suite supports multiple apt-based hosts,

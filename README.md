@@ -116,9 +116,10 @@ installer (`https://zed.dev/install.sh`), and `zed-tabs` configures `~/.config/z
 (`Pane` bindings for `ctrl-tab` / `ctrl-shift-tab`) the same way. The `konsole-tabs`
 component configures Konsole's `~/.local/share/kxmlgui5/konsole/konsoleui.rc` the same way
 (clearing `last-used-tab` and `last-used-tab-reverse` and binding `next-tab`/`previous-tab`
-to `Ctrl+Tab` and `Ctrl+Shift+Tab`). All of these are enabled in both profiles; use
-`--without-vscode-tabs`, `--without-zed`, `--without-zed-tabs`, or `--without-konsole-tabs`
-to skip them.
+to `Ctrl+Tab` and `Ctrl+Shift+Tab`). The `typst` component installs the latest official Linux amd64 Typst binary into
+`~/.local/bin/typst` (and can be updated later with `typst update`). All of these are enabled in both
+profiles; use `--without-typst`, `--without-vscode-tabs`, `--without-zed`,
+`--without-zed-tabs`, or `--without-konsole-tabs` to skip them.
 
 ## Checks
 
