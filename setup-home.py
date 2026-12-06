@@ -22,6 +22,16 @@ VSCODE_TAB_BINDINGS = (
     {'key': 'ctrl+tab', 'command': 'workbench.action.nextEditor'},
     {'key': 'ctrl+shift+tab', 'command': 'workbench.action.previousEditor'},
 )
+ZED_TAB_BINDINGS = {
+    'ctrl-tab': 'pane::ActivateNextItem',
+    'ctrl-shift-tab': 'pane::ActivatePreviousItem',
+}
+KONSOLE_TAB_SHORTCUTS = {
+    'last-used-tab': '',
+    'last-used-tab-reverse': '',
+    'next-tab': 'Ctrl+Tab',
+    'previous-tab': 'Ctrl+Shift+Tab',
+}
 _JSONC_COMMENT_RE = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*[\s\S]*?\*/')
 _TRAILING_COMMA_RE = re.compile(r'"(?:\\.|[^"\\])*"|,(?=\s*[\]}])')
 
@@ -169,14 +179,14 @@ fi
 """)
 
 
-def _parse_jsonc_list(text):
+def _parse_jsonc_list(text, label='VSCode keybindings.json'):
     stripped = _JSONC_COMMENT_RE.sub(lambda m: m.group(0) if m.group(0).startswith('"') else '', text)
     stripped = _TRAILING_COMMA_RE.sub(lambda m: m.group(0) if m.group(0).startswith('"') else '', stripped)
     if not stripped.strip():
         return []
     data = json.loads(stripped)
     if not isinstance(data, list):
-        raise RuntimeError('Expected a JSON array in VSCode keybindings.json')
+        raise RuntimeError(f'Expected a JSON array in {label}')
     return data
 
 
@@ -196,9 +206,56 @@ def vscode_tabs(config_home):
         write_file(path, text)
 
 
+def zed_tabs(config_home):
+    """Configure Zed Ctrl+Tab / Ctrl+Shift+Tab to switch tabs left/right like a browser."""
+    path = config_home / 'zed' / 'keymap.json'
+    existing_text = path.read_text() if path.exists() else None
+    entries = _parse_jsonc_list(existing_text, 'Zed keymap.json') if existing_text is not None else []
+    pane_entry = next(
+        (
+            entry for entry in entries
+            if isinstance(entry, dict) and entry.get('context') == 'Pane' and isinstance(entry.get('bindings'), dict)
+        ),
+        None,
+    )
+    if pane_entry is None:
+        entries.append({'context': 'Pane', 'bindings': dict(ZED_TAB_BINDINGS)})
+    else:
+        pane_entry['bindings'].update(ZED_TAB_BINDINGS)
+    text = json.dumps(entries, indent=4) + '\n'
+    if existing_text != text:
+        write_file(path, text)
+
+
+def konsole_tabs(data_home):
+    """Configure Konsole Ctrl+Tab / Ctrl+Shift+Tab to switch tabs left/right like a browser."""
+    path = data_home / 'kxmlgui5' / 'konsole' / 'konsoleui.rc'
+    existing_text = path.read_text() if path.exists() else None
+    if existing_text is not None:
+        root = ET.fromstring(existing_text)
+    else:
+        root = ET.Element('gui', name='konsole')
+    action_props = root.find('ActionProperties')
+    if action_props is None:
+        action_props = ET.SubElement(root, 'ActionProperties')
+    existing_actions = {el.get('name'): el for el in action_props.findall('Action') if el.get('name')}
+    for name, shortcut in KONSOLE_TAB_SHORTCUTS.items():
+        action = existing_actions.get(name)
+        if action is None:
+            action = ET.SubElement(action_props, 'Action', name=name)
+        action.set('shortcut', shortcut)
+    ET.indent(root, space=' ')
+    text = '<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(root, encoding='unicode') + '\n'
+    if existing_text != text:
+        write_file(path, text)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['folders', 'places', 'shell-path', 'base-env', 'vscode-tabs'])
+    parser.add_argument(
+        'action',
+        choices=['folders', 'places', 'shell-path', 'base-env', 'vscode-tabs', 'zed-tabs', 'konsole-tabs'],
+    )
     args = parser.parse_args()
     if os.geteuid() == 0:
         parser.error('Run as the desktop user, without sudo')
@@ -211,6 +268,10 @@ def main():
         shell_path(home)
     elif args.action == 'vscode-tabs':
         vscode_tabs(Path(os.environ.get('XDG_CONFIG_HOME', str(home / '.config'))))
+    elif args.action == 'zed-tabs':
+        zed_tabs(Path(os.environ.get('XDG_CONFIG_HOME', str(home / '.config'))))
+    elif args.action == 'konsole-tabs':
+        konsole_tabs(Path(os.environ.get('XDG_DATA_HOME', str(home / '.local/share'))))
     else:
         base_env(home)
 

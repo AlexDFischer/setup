@@ -12,7 +12,7 @@ import sys
 import dbus
 from PyQt6.QtGui import QKeySequence
 
-DESKTOP_COUNT = 5
+DESKTOP_COUNT = 9
 DESKTOP_ROWS = 1
 DESKTOP_MANAGER = "org.kde.KWin.VirtualDesktopManager"
 DESKTOP_NUMBERS = "123456789"

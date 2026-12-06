@@ -114,13 +114,13 @@ class ShortcutTests(unittest.TestCase):
 
 class DesktopLayoutTests(unittest.TestCase):
     def test_resizes_layout_and_preserves_existing_desktops(self):
-        for initial_count in (1, 5, 7):
+        for initial_count in (1, 5, 9, 11):
             with self.subTest(initial_count=initial_count):
                 manager = FakeDesktopManager(initial_count)
-                existing = manager.desktops[:5]
+                existing = manager.desktops[:9]
                 shortcuts.apply_desktop_layout(manager, manager)
                 self.assertEqual(manager.rows, 1)
-                self.assertEqual(len(manager.desktops), 5)
+                self.assertEqual(len(manager.desktops), 9)
                 self.assertEqual(manager.desktops[:len(existing)], existing)
                 configured = manager.desktops.copy()
                 shortcuts.apply_desktop_layout(manager, manager)

@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 
 spec = importlib.util.spec_from_file_location('setup_home', Path(__file__).resolve().parents[1] / 'setup-home.py')
 home_setup = importlib.util.module_from_spec(spec)
@@ -162,3 +163,99 @@ class HomeTests(unittest.TestCase):
                 {'key': 'ctrl+shift+tab', 'command': 'workbench.action.previousEditor'},
             ])
             self.assertEqual(path.with_name('keybindings.json.before-system-setup').read_text(), original)
+
+    def test_konsole_tabs_creates_and_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data_home = Path(tmp) / '.local/share'
+            home_setup.konsole_tabs(data_home)
+            path = data_home / 'kxmlgui5/konsole/konsoleui.rc'
+            root = ET.fromstring(path.read_text())
+            actions = {el.get('name'): el.get('shortcut') for el in root.findall('./ActionProperties/Action')}
+            self.assertEqual(actions, {
+                'last-used-tab': '',
+                'last-used-tab-reverse': '',
+                'next-tab': 'Ctrl+Tab',
+                'previous-tab': 'Ctrl+Shift+Tab',
+            })
+            home_setup.konsole_tabs(data_home)
+            self.assertFalse(path.with_name('konsoleui.rc.before-system-setup').exists())
+
+    def test_konsole_tabs_preserves_existing_ui_and_shortcuts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data_home = Path(tmp) / '.local/share'
+            path = data_home / 'kxmlgui5/konsole/konsoleui.rc'
+            path.parent.mkdir(parents=True)
+            original = '''<?xml version="1.0" encoding="UTF-8"?>
+<gui name="konsole" version="19">
+ <MenuBar><Menu name="file"/></MenuBar>
+ <ActionProperties>
+  <Action name="new-tab" shortcut="Ctrl+T"/>
+  <Action name="next-tab" shortcut="Shift+Right"/>
+ </ActionProperties>
+</gui>
+'''
+            path.write_text(original)
+            home_setup.konsole_tabs(data_home)
+            root = ET.fromstring(path.read_text())
+            self.assertIsNotNone(root.find('./MenuBar/Menu[@name="file"]'))
+            actions = {el.get('name'): el.get('shortcut') for el in root.findall('./ActionProperties/Action')}
+            self.assertEqual(actions, {
+                'new-tab': 'Ctrl+T',
+                'last-used-tab': '',
+                'last-used-tab-reverse': '',
+                'next-tab': 'Ctrl+Tab',
+                'previous-tab': 'Ctrl+Shift+Tab',
+            })
+            self.assertEqual(path.with_name('konsoleui.rc.before-system-setup').read_text(), original)
+
+    def test_zed_tabs_creates_and_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config_home = Path(tmp) / '.config'
+            home_setup.zed_tabs(config_home)
+            path = config_home / 'zed/keymap.json'
+            self.assertEqual(json.loads(path.read_text()), [
+                {
+                    'context': 'Pane',
+                    'bindings': {
+                        'ctrl-tab': 'pane::ActivateNextItem',
+                        'ctrl-shift-tab': 'pane::ActivatePreviousItem',
+                    },
+                },
+            ])
+            home_setup.zed_tabs(config_home)
+            self.assertFalse(path.with_name('keymap.json.before-system-setup').exists())
+
+    def test_zed_tabs_preserves_existing_keymap_and_backs_up(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config_home = Path(tmp) / '.config'
+            path = config_home / 'zed/keymap.json'
+            path.parent.mkdir(parents=True)
+            original = '''// Zed keymap
+[
+  {
+    "context": "Workspace",
+    "bindings": { "ctrl-k": "custom::Cmd" },
+  },
+  {
+    "context": "Pane",
+    "bindings": {
+      "ctrl-w": "pane::CloseActiveItem",
+      "ctrl-tab": "tab_switcher::Toggle",
+    },
+  },
+]
+'''
+            path.write_text(original)
+            home_setup.zed_tabs(config_home)
+            self.assertEqual(json.loads(path.read_text()), [
+                {'context': 'Workspace', 'bindings': {'ctrl-k': 'custom::Cmd'}},
+                {
+                    'context': 'Pane',
+                    'bindings': {
+                        'ctrl-w': 'pane::CloseActiveItem',
+                        'ctrl-tab': 'pane::ActivateNextItem',
+                        'ctrl-shift-tab': 'pane::ActivatePreviousItem',
+                    },
+                },
+            ])
+            self.assertEqual(path.with_name('keymap.json.before-system-setup').read_text(), original)

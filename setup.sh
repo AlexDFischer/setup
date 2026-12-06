@@ -23,8 +23,8 @@ Signal/QGIS cannot be enabled with --work. Disabling a component does not uninst
 Components:
   base, graphics, latex, cave, uv, oomd, zram, inotify, folders, wine, keyd,
   shell-path, claude, codex, signal, qgis, git, git-identity, spotify,
-  anaconda, python-packages, prince, vscode, vscode-tabs, date-locale, panel,
-  shortcuts
+  anaconda, python-packages, prince, vscode, vscode-tabs, zed, zed-tabs,
+  konsole-tabs, date-locale, animations, panel, shortcuts
 
 Base includes shared build/Python tools, Chromium, Cheese, and GParted.
 Each component installs its own runtime prerequisites even without base.
@@ -36,7 +36,7 @@ HELP
 
 components=(base graphics latex cave uv oomd zram inotify folders wine keyd shell-path
             claude codex signal qgis git git-identity spotify anaconda
-            python-packages prince vscode vscode-tabs date-locale panel shortcuts)
+            python-packages prince vscode vscode-tabs zed zed-tabs konsole-tabs date-locale animations panel shortcuts)
 declare -A enabled=() overrides=()
 profile='' dry_run=false assume_yes=false only=''
 
@@ -94,7 +94,26 @@ parse_args() {
 
 # Download to fresh temporary files. Never execute a partially downloaded installer.
 download() { curl --fail --show-error --location --retry 3 "$1" --output "$2"; }
-apt_install() { apt-get install "${apt_options[@]}" -- "$@"; }
+apt_updated=false
+packages_installed() {
+    local pkg status
+    for pkg in "$@"; do
+        [[ $pkg != /* && $pkg != ./* ]] || return 1
+        status=$(dpkg-query -W -f='${db:Status-Abbrev}' -- "$pkg" 2>/dev/null) || return 1
+        [[ $status == 'ii ' ]] || return 1
+    done
+}
+ensure_apt_updated() {
+    if ! "$apt_updated"; then
+        apt-get update
+        apt_updated=true
+    fi
+}
+apt_install() {
+    if packages_installed "$@"; then return; fi
+    ensure_apt_updated
+    apt-get install "${apt_options[@]}" -- "$@"
+}
 install_config() {
     local source=$1 target=$2
     install -d -m 0755 "$(dirname -- "$target")"
@@ -151,6 +170,20 @@ PY
     fi
 }
 
+write_kde_config() {
+    local file=$1 group=$2 key=$3 value=$4
+    as_user mkdir -p "$setup_home/.config"
+    as_user bash -seu -- "$file" <<'USER_SCRIPT'
+config="$HOME/.config/$1"
+if [[ -f $config && ! -e $config.before-system-setup ]]; then
+    cp -p -- "$config" "$config.before-system-setup"
+fi
+USER_SCRIPT
+    # --notify emits KConfigWatcher's D-Bus signal; --file must be a basename
+    # (not a full path) so KConfigWatcher matches it in running Plasma 6 apps.
+    as_user kwriteconfig6 --notify --file "$file" --group "$group" --key "$key" "$value"
+}
+
 main() {
     parse_args "$@"
     if "$dry_run"; then
@@ -195,8 +228,7 @@ main() {
     trap 'rm -rf -- "$work_directory"' EXIT
     trap 'echo "Setup failed at line $LINENO; stopping before subsequent steps." >&2' ERR
     export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-    # Common bootstrap tools; components install additional prerequisites below.
-    apt-get update
+    # Common bootstrap tools; apt_install runs apt-get update only when needed.
     apt_install ca-certificates curl gnupg python3
 
     if has base; then
@@ -251,7 +283,7 @@ CONFIG
         # PORTABILITY: amd64+i386 multiarch Wine packages must exist in the host
         # repositories; this step does not apply to ARM or an i386-free release.
         dpkg --add-architecture i386
-        apt-get update
+        apt_updated=false
         apt_install wine wine32:i386
     fi
     if has keyd; then
@@ -275,7 +307,7 @@ CONFIG
         install_key https://updates.signal.org/desktop/apt/keys.asc /usr/share/keyrings/signal-desktop-keyring.gpg
         download https://updates.signal.org/static/desktop/apt/signal-desktop.sources "$work_directory/signal.sources"
         install_config "$work_directory/signal.sources" /etc/apt/sources.list.d/signal-desktop.sources
-        apt-get update
+        apt_updated=false
         apt_install signal-desktop
     fi
     if has qgis; then
@@ -283,7 +315,7 @@ CONFIG
         # suite/repository; never reuse the trixie suite on a newer Debian release.
         install_key https://download.qgis.org/downloads/qgis-archive-keyring.gpg /etc/apt/keyrings/qgis-archive-keyring.gpg binary
         install_config "$script_directory/qgis.sources" /etc/apt/sources.list.d/qgis.sources
-        apt-get update
+        apt_updated=false
         apt_install qgis qgis-plugin-grass
     fi
     if has git || has git-identity; then apt_install git; fi
@@ -314,7 +346,7 @@ CONFIG
             fi
             rm -- /etc/apt/sources.list.d/spotify.list
         fi
-        apt-get update
+        apt_updated=false
         apt_install spotify-client
     fi
     if has anaconda; then
@@ -376,11 +408,21 @@ Components: main
 Architectures: amd64
 Signed-By: /usr/share/keyrings/microsoft.gpg
 CONFIG
-        apt-get update
+        apt_updated=false
         apt_install code
     fi
     if has vscode-tabs; then
         as_user /usr/bin/python3 "$script_directory/setup-home.py" vscode-tabs
+    fi
+    if has zed; then
+        download https://zed.dev/install.sh "$work_directory/zed.sh"
+        as_user sh -s < "$work_directory/zed.sh"
+    fi
+    if has zed-tabs; then
+        as_user /usr/bin/python3 "$script_directory/setup-home.py" zed-tabs
+    fi
+    if has konsole-tabs; then
+        as_user /usr/bin/python3 "$script_directory/setup-home.py" konsole-tabs
     fi
     if has date-locale; then
         # PORTABILITY: Debian locale generation plus KDE Plasma 6 configuration.
@@ -392,15 +434,21 @@ CONFIG
             echo 'en_CA.UTF-8 UTF-8' >> /etc/locale.gen
         fi
         localedef -i en_CA -f UTF-8 en_CA.UTF-8
-        as_user mkdir -p "$setup_home/.config"
-        as_user bash -seu <<'USER_SCRIPT'
-config="$HOME/.config/plasma-localerc"
-if [[ -f $config && ! -e $config.before-system-setup ]]; then
-    cp -p -- "$config" "$config.before-system-setup"
-fi
-USER_SCRIPT
-        as_user kwriteconfig6 --file "$setup_home/.config/plasma-localerc" --group Formats --key LC_TIME en_CA.UTF-8
+        write_kde_config plasma-localerc Formats LC_TIME en_CA.UTF-8
         echo 'Date locale configured. Log out and back in to apply.'
+    fi
+    if has animations; then
+        # PORTABILITY: KDE Plasma 6 global animation duration multiplier and KWin reload.
+        apt_install libkf6config-bin qdbus-qt6
+        write_kde_config kdeglobals KDE AnimationDurationFactor 0.25
+        if [[ -S /run/user/$setup_uid/bus ]]; then
+            # Both calls are needed to apply immediately without relogin:
+            # reconfigureEffect reloads the active desktop-switch slide effect,
+            # and KWin reconfigure reloads KWin's own global configuration.
+            as_user qdbus6 org.kde.KWin /Effects reconfigureEffect slide >/dev/null 2>&1 || true
+            as_user qdbus6 org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || true
+        fi
+        echo 'KDE animations configured (4x faster).'
     fi
     if has panel; then
         # PORTABILITY: Plasma 6 + qdbus-qt6 package names and a bottom task manager

@@ -75,11 +75,15 @@ launcher names are supported. No Zed pin is added. A panel config backup is save
 If no suitable bottom panel exists, the helper reports that and retains its
 startup entry; it does not create a panel or change its layout.
 
-The `shortcuts` component configures five KDE virtual desktops in one row.
+The `shortcuts` component configures nine KDE virtual desktops in one row.
 Win+1 through Win+9 switch to the corresponding desktop when it exists, and
 Win+Shift with the same number keys moves the active window there on a US
 keyboard layout. These desktop shortcuts take over the matching Plasma
 task-manager bindings.
+
+The `animations` component sets `AnimationDurationFactor=0.25` in
+`~/.config/kdeglobals` (`[KDE]`) so KDE/KWin animations run 4x faster, and
+reloads KWin if a session is running.
 
 KDE window shortcuts are Win+Up to maximize, Win+Down to minimize,
 Win+Shift+arrows to move to a monitor in that direction, and Win+Left/Right to
@@ -107,8 +111,14 @@ is unchanged.
 
 The `vscode-tabs` component configures VSCode's `~/.config/Code/User/keybindings.json`
 so `Ctrl+Tab` and `Ctrl+Shift+Tab` switch to the next (right) and previous (left)
-editor tab like browser tabs. It is enabled in both profiles; use
-`--without-vscode-tabs` to skip it.
+editor tab like browser tabs. The `zed` component installs Zed using its official
+installer (`https://zed.dev/install.sh`), and `zed-tabs` configures `~/.config/zed/keymap.json`
+(`Pane` bindings for `ctrl-tab` / `ctrl-shift-tab`) the same way. The `konsole-tabs`
+component configures Konsole's `~/.local/share/kxmlgui5/konsole/konsoleui.rc` the same way
+(clearing `last-used-tab` and `last-used-tab-reverse` and binding `next-tab`/`previous-tab`
+to `Ctrl+Tab` and `Ctrl+Shift+Tab`). All of these are enabled in both profiles; use
+`--without-vscode-tabs`, `--without-zed`, `--without-zed-tabs`, or `--without-konsole-tabs`
+to skip them.
 
 ## Checks
 

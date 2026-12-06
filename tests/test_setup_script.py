@@ -28,6 +28,19 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(result.stdout, 'Profile: work\n  vscode-tabs\n')
         result = self.run_setup('--personal', '--without-vscode-tabs', '--dry-run')
         self.assertNotIn('  vscode-tabs\n', result.stdout)
+        result = self.run_setup('--work', '--only=zed,zed-tabs', '--dry-run')
+        self.assertEqual(result.stdout, 'Profile: work\n  zed\n  zed-tabs\n')
+        result = self.run_setup('--personal', '--without-zed', '--without-zed-tabs', '--dry-run')
+        self.assertNotIn('  zed\n', result.stdout)
+        self.assertNotIn('  zed-tabs\n', result.stdout)
+        result = self.run_setup('--work', '--only=konsole-tabs', '--dry-run')
+        self.assertEqual(result.stdout, 'Profile: work\n  konsole-tabs\n')
+        result = self.run_setup('--personal', '--without-konsole-tabs', '--dry-run')
+        self.assertNotIn('  konsole-tabs\n', result.stdout)
+        result = self.run_setup('--work', '--only=animations', '--dry-run')
+        self.assertEqual(result.stdout, 'Profile: work\n  animations\n')
+        result = self.run_setup('--personal', '--without-animations', '--dry-run')
+        self.assertNotIn('  animations\n', result.stdout)
 
     def test_invalid_flags_and_forbidden_work_apps(self):
         for args in [(), ('--personal', '--work'), ('--work', '--with-qgis'), ('--work', '--only=signal'), ('--work', '--with-unknown')]:
@@ -139,3 +152,48 @@ queue_desktop_task panel kde-panel.sh work 0 1 1
             entry = Path(tmp) / '.config/autostart/setup-kde-panel.desktop'
             self.assertIn('"work" "0" "1" "1"', entry.read_text())
             subprocess.run(['desktop-file-validate', str(entry)], check=True)
+
+    def test_apt_install_runs_apt_update_only_when_needed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            code = r'''source "$1"
+apt_options=(-y)
+log=$2/apt.log
+dpkg-query() {
+    case "${@: -1}" in
+        installed-pkg) printf 'ii ' ;;
+        *) return 1 ;;
+    esac
+}
+apt-get() { printf '%s\n' "$*" >> "$log"; }
+apt_install installed-pkg
+apt_install missing-one
+apt_install missing-two
+apt_updated=false
+apt_install "$2/local.deb"
+'''
+            subprocess.run(['bash', '-c', code, 'test', str(SCRIPT), tmp], check=True)
+            self.assertEqual((Path(tmp) / 'apt.log').read_text().splitlines(), [
+                'update',
+                'install -y -- missing-one',
+                'install -y -- missing-two',
+                'update',
+                f'install -y -- {tmp}/local.deb',
+            ])
+
+    def test_write_kde_config_backs_up_and_writes_animation_factor(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            config_dir = root / '.config'
+            config_dir.mkdir()
+            (config_dir / 'kdeglobals').write_text('[General]\nName=Test\n')
+            code = r'''source "$1"
+setup_home=$2
+as_user() { env HOME="$setup_home" XDG_CONFIG_HOME="$setup_home/.config" "$@"; }
+write_kde_config kdeglobals KDE AnimationDurationFactor 0.25
+write_kde_config kdeglobals KDE AnimationDurationFactor 0.25
+'''
+            subprocess.run(['bash', '-c', code, 'test', str(SCRIPT), tmp], check=True)
+            self.assertEqual((config_dir / 'kdeglobals.before-system-setup').read_text(), '[General]\nName=Test\n')
+            content = (config_dir / 'kdeglobals').read_text()
+            self.assertIn('[KDE]', content)
+            self.assertIn('AnimationDurationFactor=0.25', content)
