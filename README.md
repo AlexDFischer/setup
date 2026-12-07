@@ -46,7 +46,7 @@ marked "off". `--only=NAME,NAME` enables nothing else.
 | `base` | on | on | Build/Python tooling: git, pip, venv, virtualenv, build-essential, headers (ssl, ffi, bz2, ncurses, readline, sqlite, lzma), tk, libgdal, cmake, trash-cli, Chromium, Cheese, GParted |
 | `gimp` | on | on | Installs GIMP (raster image editor) |
 | `freecad` | on | on | Installs FreeCAD (3D parametric CAD) |
-| `klayout` | on | on | Installs KLayout (IC/mask layout viewer and editor) |
+| `klayout` | on | on | Installs KLayout (IC/mask layout viewer and editor); pinned to the panel in work only |
 | `latex` | on | on | Installs `latexmk` and `texlive-full` |
 | `cave` | on | **off** | Installs Therion and Survex (cave survey) |
 | `uv` | on | on | Installs uv to `~/.local/bin/uv` via its official installer |
@@ -133,12 +133,13 @@ and Videos (KDE's user-places.xbel; a backup is kept). It is skipped until KDE
 has created that file on the first login.
 
 Panel setup replaces the bottom task manager's pins with the default file
-manager, Konsole, Firefox, VSCode (enabled), Zed, and KLayout, in that order,
-followed by QGIS (personal and enabled) and Spotify (personal and enabled).
-Spotify is installed in both profiles but pinned only in personal, so the work
-profile keeps it available without adding it to the panel. The file manager
-is pinned once, through KDE's `preferred://filemanager` entry, so it follows
-whichever file manager is set as default; Dolphin is not pinned separately.
+manager, Konsole, Firefox, VSCode (enabled), and Zed, in that order, followed by
+KLayout (work and enabled), QGIS (personal and enabled), and Spotify (personal
+and enabled). KLayout and Spotify are each installed in both profiles but pinned
+in one only, so the other profile keeps the app available without adding it to
+the panel. The file manager is pinned once, through KDE's
+`preferred://filemanager` entry, so it follows whichever file manager is set as
+default; Dolphin is not pinned separately.
 Firefox is assumed to come with the KDE installation; Firefox ESR and Firefox
 launcher names are supported. VSCode uses Microsoft's `com.microsoft.VSCode.desktop`
 when `code.desktop` is absent, since the `code` package ships only the former.

@@ -12,17 +12,26 @@ class ScriptTests(unittest.TestCase):
     def run_setup(self, *args):
         return subprocess.run(['bash', str(SCRIPT), *args], text=True, capture_output=True)
 
-    def test_work_installs_spotify_without_pinning_it(self):
-        # Spotify stays installed in the work profile but is not pinned there:
-        # the spotify component governs installation, the panel pin is separate.
+    def test_profile_only_pins_keep_their_component_installed(self):
+        # Spotify and KLayout stay installed in both profiles but are each pinned
+        # in one only: the component governs installation, the panel pin is
+        # separate. Spotify is a personal pin, KLayout a work one.
         for profile in ('--personal', '--work'):
             result = self.run_setup(profile, '--dry-run')
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn('  spotify\n', result.stdout)
+            self.assertIn('  klayout\n', result.stdout)
             self.assertEqual('  -> Spotify\n' in result.stdout, profile == '--personal')
-        # Disabling the component suppresses both installation and the pin.
-        result = self.run_setup('--personal', '--without-spotify', '--dry-run')
+            self.assertEqual('  -> KLayout\n' in result.stdout, profile == '--work')
+        # Disabling a component suppresses both installation and its pin.
+        result = self.run_setup('--personal', '--without-spotify', '--without-klayout', '--dry-run')
         self.assertNotIn('  spotify\n', result.stdout)
+        self.assertNotIn('  klayout\n', result.stdout)
+        self.assertNotIn('  -> Spotify', result.stdout)
+        self.assertNotIn('  -> KLayout', result.stdout)
+        # Overriding the profile does not add the other profile's pin back.
+        result = self.run_setup('--work', '--with-spotify', '--dry-run')
+        self.assertIn('  spotify\n', result.stdout)
         self.assertNotIn('  -> Spotify', result.stdout)
 
     def test_profiles_and_optional_pins(self):

@@ -4,7 +4,7 @@
 set -euo pipefail
 case "${1:-}" in
     personal|work) profile=$1 ;;
-    *) echo 'Usage: bash kde-panel.sh personal|work [qgis:0|1] [vscode:0|1] [spotify:0|1] [restart:0|1]' >&2; exit 2 ;;
+    *) echo 'Usage: bash kde-panel.sh personal|work [qgis:0|1] [vscode:0|1] [spotify:0|1] [restart:0|1] [klayout:0|1]' >&2; exit 2 ;;
 esac
 # These are opt-outs, not opt-ins: an app is pinned when it is installed on this
 # system, and a 0 here suppresses it. Defaulting to 1 means a partial setup run
@@ -15,7 +15,8 @@ spotify=${4:-1}
 # Restarting the shell applies the pins immediately. Pass 0 to leave the running
 # shell alone, in which case the pins appear at the next login.
 restart_shell=${5:-1}
-for selected in "$qgis" "$vscode" "$spotify" "$restart_shell"; do
+klayout=${6:-1}
+for selected in "$qgis" "$vscode" "$spotify" "$restart_shell" "$klayout"; do
     [[ $selected == 0 || $selected == 1 ]] || { echo 'App selections must be 0 or 1.' >&2; exit 2; }
 done
 if [[ $profile == work ]]; then qgis=0; fi
@@ -78,7 +79,7 @@ launchers+=",applications:$firefox"
 if [[ $vscode == 1 ]]; then pin_optional 1 VSCode code.desktop com.microsoft.VSCode.desktop; fi
 # Zed's launcher comes from its own installer, which uses this reverse-DNS ID.
 pin_optional 1 Zed dev.zed.Zed.desktop
-pin_optional 1 KLayout klayout.desktop
+pin_optional "$klayout" KLayout klayout.desktop
 pin_optional "$qgis" QGIS org.qgis.qgis.desktop
 pin_optional "$spotify" Spotify spotify.desktop
 
