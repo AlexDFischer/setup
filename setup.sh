@@ -196,7 +196,8 @@ main() {
             if has vscode; then echo '  -> VSCode'; fi
             echo '  -> Zed -> KLayout'
             if has qgis; then echo '  -> QGIS'; fi
-            if has spotify; then echo '  -> Spotify'; fi
+            # Spotify is installed in both profiles but pinned only in personal.
+            if [[ $profile == personal ]] && has spotify; then echo '  -> Spotify'; fi
         fi
         return
     fi
@@ -473,11 +474,21 @@ CONFIG
         # A pin is wanted when the app is selected or already on the system, so
         # --only=panel does not unpin apps that are installed. The helper still
         # checks for the launcher itself and skips anything genuinely absent.
+        # Spotify stays installed in the work profile but is not pinned there:
+        # the component governs installation, this governs the panel pin.
         local pin_vscode=0 pin_qgis=0 pin_spotify=0
         if has vscode || packages_installed code; then pin_vscode=1; fi
         if has qgis || packages_installed qgis; then pin_qgis=1; fi
-        if has spotify || packages_installed spotify-client; then pin_spotify=1; fi
-        queue_desktop_task panel kde-panel.sh "$profile" "$pin_qgis" "$pin_vscode" "$pin_spotify"
+        if [[ $profile == personal ]] && { has spotify || packages_installed spotify-client; }; then
+            pin_spotify=1
+        fi
+        # The running task manager reads its launcher list only at construction,
+        # so the helper restarts the shell to apply pins without a logout. Skip
+        # the restart when the session bus is absent: the queued autostart entry
+        # covers that case, and there is no shell to restart.
+        local restart_shell=1
+        [[ -S /run/user/$setup_uid/bus ]] || restart_shell=0
+        queue_desktop_task panel kde-panel.sh "$profile" "$pin_qgis" "$pin_vscode" "$pin_spotify" "$restart_shell"
     fi
     if has shortcuts; then
         # PORTABILITY: Plasma 6 virtual desktop and shortcut D-Bus APIs.

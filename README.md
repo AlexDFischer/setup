@@ -13,7 +13,8 @@ sudo bash setup.sh --work --without-latex --yes
 ```
 
 Work defaults exclude Signal, QGIS, Wine, Therion/Survex, and personal Git identity.
-Spotify stays enabled. Signal and QGIS cannot be enabled in work mode. Other
+Spotify stays installed but is not pinned to the panel. Signal and QGIS cannot be
+enabled in work mode. Other
 `--with-NAME` and `--without-NAME` flags override defaults, regardless of their
 position. `--only=NAME,NAME` starts with just those components; overrides still
 apply. Disabling a component skips its setup;
@@ -63,7 +64,7 @@ marked "off". `--only=NAME,NAME` enables nothing else.
 | `qgis` | on | **off** | Adds the QGIS repo/key, installs `qgis` and `qgis-plugin-grass` |
 | `git` | on | on | Sets `init.defaultBranch=master` and `pull.rebase=false` |
 | `git-identity` | on | **off** | Sets the personal `user.name` and `user.email` |
-| `spotify` | on | on | Adds Spotify's repo/key, installs `spotify-client` |
+| `spotify` | on | on | Adds Spotify's repo/key, installs `spotify-client`; pinned to the panel in personal only |
 | `anaconda` | on | on | Pinned Anaconda3 2025.12-2 (SHA256-verified) into `~/anaconda3` |
 | `python-packages` | on | on | NumPy, SciPy, Matplotlib, pandas, ipympl, gdsfactory in `~/.venvs/base` |
 | `prince` | on | on | Installs the pinned Debian 13 Prince 16.2 package |
@@ -133,7 +134,9 @@ has created that file on the first login.
 
 Panel setup replaces the bottom task manager's pins with the default file
 manager, Konsole, Firefox, VSCode (enabled), Zed, and KLayout, in that order,
-followed by QGIS (personal and enabled) and Spotify (enabled). The file manager
+followed by QGIS (personal and enabled) and Spotify (personal and enabled).
+Spotify is installed in both profiles but pinned only in personal, so the work
+profile keeps it available without adding it to the panel. The file manager
 is pinned once, through KDE's `preferred://filemanager` entry, so it follows
 whichever file manager is set as default; Dolphin is not pinned separately.
 Firefox is assumed to come with the KDE installation; Firefox ESR and Firefox
@@ -166,12 +169,14 @@ A failed assignment attempts to restore the previous bindings.
 
 Panel and shortcut helpers apply to a running KDE session when available;
 otherwise a one-time autostart entry applies them at login and removes itself
-only after success. Panel pins take effect immediately, with no logout and no
-plasmashell restart: after writing the launcher list through Plasma's scripting
-API, the helper re-asserts it with `kwriteconfig6 --notify` so the running task
-manager rebuilds its task model. Without that notification the pins would only
-appear at the next shell start, because the widget reads its launcher list from
-`Plasma.configuration.launchers` and updates it only on a KConfig change signal.
+only after success. Panel pins are applied to the running desktop by restarting
+plasmashell through its systemd user unit (`systemctl --user restart
+plasma-plasmashell`), so the pins appear immediately with no logout. The
+restart is skipped when no session bus is present, since the queued autostart
+entry applies the pins at login instead. Writing the launcher list through
+Plasma's scripting API is not enough on its own: the task manager reads its
+launcher list once at construction and does not re-read it for an external
+config write, so the pins stay invisible until the shell starts again.
 The date locale is English (Canada), which this system's Qt
 and glibc both format as `yyyy-mm-dd`. Other regional formats are preserved;
 log out and back in for the date locale to apply.

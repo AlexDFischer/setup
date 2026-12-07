@@ -12,6 +12,19 @@ class ScriptTests(unittest.TestCase):
     def run_setup(self, *args):
         return subprocess.run(['bash', str(SCRIPT), *args], text=True, capture_output=True)
 
+    def test_work_installs_spotify_without_pinning_it(self):
+        # Spotify stays installed in the work profile but is not pinned there:
+        # the spotify component governs installation, the panel pin is separate.
+        for profile in ('--personal', '--work'):
+            result = self.run_setup(profile, '--dry-run')
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('  spotify\n', result.stdout)
+            self.assertEqual('  -> Spotify\n' in result.stdout, profile == '--personal')
+        # Disabling the component suppresses both installation and the pin.
+        result = self.run_setup('--personal', '--without-spotify', '--dry-run')
+        self.assertNotIn('  spotify\n', result.stdout)
+        self.assertNotIn('  -> Spotify', result.stdout)
+
     def test_profiles_and_optional_pins(self):
         for profile in ('--personal', '--work'):
             result = self.run_setup(profile, '--dry-run')
@@ -201,44 +214,39 @@ sha256sum() { cat >/dev/null; return "${CHECKSUM_STATUS:-0}"; }
             self.assertEqual(order.count('preferred://filemanager'), 1)
             self.assertNotIn('applications:org.kde.dolphin.desktop', order)
 
-    def test_panel_notifies_running_task_manager(self):
-        # The running task manager rebuilds its task model only on a KConfig
-        # change notification, so the helper must re-assert the value through
-        # kwriteconfig6 --notify targeted at the icons-only task manager widget.
+    def test_panel_restarts_shell_to_apply_pins(self):
+        # The task manager only reads its launcher list at construction, so the
+        # running shell must be restarted for pins to appear without a logout.
+        # A failing restart must not fail the run: the pins are already saved.
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             fake = root / 'qdbus6'
             fake.write_text('#!/bin/bash\nprintf "%s" "$4" > "$CAPTURE"\necho setup-panel-ok\n')
             fake.chmod(0o755)
-            kwrite = root / 'kwriteconfig6'
-            kwrite.write_text('#!/bin/bash\nprintf "%s\\n" "$*" >> "$CAPTURE_KWRITE"\n')
-            kwrite.chmod(0o755)
+            systemctl = root / 'systemctl'
+            systemctl.write_text('#!/bin/bash\nprintf "%s\\n" "$*" >> "$CAPTURE_SYSTEMCTL"\nexit "${MOCK_SYSTEMCTL:-0}"\n')
+            systemctl.chmod(0o755)
             data = root / '.local/share/applications'
             data.mkdir(parents=True)
             for name in ('firefox-esr.desktop', 'dev.zed.Zed.desktop', 'klayout.desktop',
                          'spotify.desktop'):
                 (data / name).write_text('[Desktop Entry]\n')
-            config = root / '.config/plasma-org.kde.plasma.desktop-appletsrc'
-            config.parent.mkdir(parents=True)
-            config.write_text(
-                '[Containments][1]\nplugin=org.kde.panel\n\n'
-                '[Containments][2][Applets][4]\nplugin=org.kde.plasma.pager\n\n'
-                '[Containments][2][Applets][5]\nplugin=org.kde.plasma.icontasks\n')
             env = dict(os.environ, HOME=tmp, XDG_CONFIG_HOME=str(root/'.config'),
                        XDG_DATA_HOME=str(root/'.local/share'),
                        PATH=f'{root}:/usr/bin:/bin', CAPTURE=str(root/'script'),
-                       CAPTURE_KWRITE=str(root/'kwrite'))
-            subprocess.run(['bash', str(PANEL), 'personal', '0', '0', '1'],
-                           env=env, capture_output=True, check=True)
-            call = (root / 'kwrite').read_text()
-            self.assertIn('--notify', call)
-            # --file must be a basename so KConfigWatcher matches the running app.
-            self.assertIn('--file plasma-org.kde.plasma.desktop-appletsrc', call)
-            self.assertIn('--group Containments --group 2', call)
-            self.assertIn('--group Applets --group 5', call)
-            self.assertIn('--key launchers', call)
-            # The pager must not be treated as the task manager.
-            self.assertNotIn('--group 4', call)
+                       CAPTURE_SYSTEMCTL=str(root/'systemctl.log'))
+            result = subprocess.run(['bash', str(PANEL), 'personal', '0', '0', '1'],
+                                    env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('--user restart plasma-plasmashell',
+                          (root / 'systemctl.log').read_text())
+            self.assertIn('Plasma shell restarted', result.stdout)
+            # An unavailable user manager leaves the pins saved for the next login.
+            (root / 'systemctl.log').unlink()
+            result = subprocess.run(['bash', str(PANEL), 'personal', '0', '0', '1'],
+                                    env=dict(env, MOCK_SYSTEMCTL='1'), capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('next login', result.stderr)
 
     def test_configs_keep_first_backup_and_replace_content(self):
         with tempfile.TemporaryDirectory() as tmp:

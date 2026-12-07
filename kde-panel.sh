@@ -4,7 +4,7 @@
 set -euo pipefail
 case "${1:-}" in
     personal|work) profile=$1 ;;
-    *) echo 'Usage: bash kde-panel.sh personal|work [qgis:0|1] [vscode:0|1] [spotify:0|1]' >&2; exit 2 ;;
+    *) echo 'Usage: bash kde-panel.sh personal|work [qgis:0|1] [vscode:0|1] [spotify:0|1] [restart:0|1]' >&2; exit 2 ;;
 esac
 # These are opt-outs, not opt-ins: an app is pinned when it is installed on this
 # system, and a 0 here suppresses it. Defaulting to 1 means a partial setup run
@@ -12,7 +12,10 @@ esac
 qgis=${2:-1}
 vscode=${3:-1}
 spotify=${4:-1}
-for selected in "$qgis" "$vscode" "$spotify"; do
+# Restarting the shell applies the pins immediately. Pass 0 to leave the running
+# shell alone, in which case the pins appear at the next login.
+restart_shell=${5:-1}
+for selected in "$qgis" "$vscode" "$spotify" "$restart_shell"; do
     [[ $selected == 0 || $selected == 1 ]] || { echo 'App selections must be 0 or 1.' >&2; exit 2; }
 done
 if [[ $profile == work ]]; then qgis=0; fi
@@ -116,33 +119,17 @@ if [[ "$result" != *setup-panel-ok* ]]; then
     echo "Could not find a task manager on a bottom KDE panel: $result" >&2
     exit 1
 fi
-# The helper runs as the desktop user, so the notification reaches the same bus
-# the running plasmashell listens on. A missing kwriteconfig6 is not fatal: the
-# pins are already saved and apply at the next shell start.
-if command -v kwriteconfig6 >/dev/null 2>&1 && [[ -f $config_file ]]; then
-    # Find the containment and applet numbers of the icons-only task manager, so
-    # the notification targets the same widget the scripting API just wrote.
-    # The lookup is best-effort: the pins are already saved, so a failure here
-    # only means the running shell keeps its previous view until the next start.
-    task_manager_containment=''
-    task_manager_applet=''
-    if task_manager_location=$(awk '
-        /^\[Containments\]\[[0-9]+\]\[Applets\]\[[0-9]+\]$/ { applet = $0; next }
-        applet != "" && /^plugin=org\.kde\.plasma\.icontasks$/ {
-            split(applet, parts, /\]\[/)
-            sub(/\]$/, "", parts[4])
-            print parts[2], parts[4]
-            applet = ""
-        }
-    ' "$config_file" 2>/dev/null | tail -n 1); then
-        read -r task_manager_containment task_manager_applet <<< "$task_manager_location" || true
-    fi
-    if [[ -n $task_manager_containment && -n $task_manager_applet ]]; then
-        # --file must be a basename so KConfigWatcher matches the running app.
-        kwriteconfig6 --notify --file plasma-org.kde.plasma.desktop-appletsrc \
-            --group Containments --group "$task_manager_containment" \
-            --group Applets --group "$task_manager_applet" \
-            --group Configuration --group General --key launchers "$launchers" || true
+# Neither writeConfig/reloadConfig nor kwriteconfig6 --notify makes the running
+# task manager rebuild its task model: the widget reads its launcher list into
+# tasksModel from Component.onCompleted and only re-reads it on an in-process
+# config change, so external writes stay invisible until the shell restarts.
+# Restart plasmashell to apply the pins now. The systemd user unit is the
+# supported path and survives a shell crash, unlike killing plasmashell.
+if [[ ${restart_shell:-1} == 1 ]]; then
+    if systemctl --user restart plasma-plasmashell 2>/dev/null; then
+        echo 'Plasma shell restarted to apply the pins.'
+    else
+        echo 'Plasma shell restart unavailable; pins apply at the next login.' >&2
     fi
 fi
 # Remove only our own one-time startup entry after successful configuration.
