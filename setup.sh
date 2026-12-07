@@ -21,7 +21,8 @@ Signal/QGIS cannot be enabled with --work. Disabling a component does not uninst
   -h, --help                    Show help
 
 Components:
-  base, graphics, latex, cave, uv, oomd, zram, inotify, folders, wine, keyd,
+  base, gimp, freecad, klayout, latex, cave, uv, oomd, zram, inotify, folders,
+  wine, keyd,
   shell-path, claude, codex, agy, signal, qgis, git, git-identity, spotify,
   anaconda, python-packages, prince, typst, vscode, vscode-tabs, zed, zed-tabs,
   konsole-tabs, date-locale, animations, panel, shortcuts
@@ -34,7 +35,7 @@ with uv and activate automatically in new interactive Bash terminals.
 HELP
 }
 
-components=(base graphics latex cave uv oomd zram inotify folders wine keyd shell-path
+components=(base gimp freecad klayout latex cave uv oomd zram inotify folders wine keyd shell-path
             claude codex agy signal qgis git git-identity spotify anaconda
             python-packages prince typst vscode vscode-tabs zed zed-tabs konsole-tabs date-locale animations panel shortcuts)
 declare -A enabled=() overrides=()
@@ -191,10 +192,10 @@ main() {
         local component
         for component in "${components[@]}"; do if has "$component"; then echo "  $component"; fi; done
         if has panel; then
-            echo 'Panel: Dolphin -> Konsole'
-            if has qgis; then echo '  -> QGIS'; fi
-            echo '  -> Firefox (existing installation)'
+            echo 'Panel: default file manager -> Konsole -> Firefox'
             if has vscode; then echo '  -> VSCode'; fi
+            echo '  -> Zed -> KLayout'
+            if has qgis; then echo '  -> QGIS'; fi
             if has spotify; then echo '  -> Spotify'; fi
         fi
         return
@@ -239,7 +240,9 @@ main() {
             libreadline-dev libsqlite3-dev tk-dev python3-tk liblzma-dev libgdal-dev cmake \
             chromium cheese gparted
     fi
-    if has graphics; then apt_install gimp freecad klayout; fi
+    if has gimp; then apt_install gimp; fi
+    if has freecad; then apt_install freecad; fi
+    if has klayout; then apt_install klayout; fi
     if has latex; then apt_install latexmk texlive-full; fi
     if has cave; then apt_install therion survex; fi
     if has uv; then
@@ -467,7 +470,14 @@ CONFIG
         # PORTABILITY: Plasma 6 + qdbus-qt6 package names and a bottom task manager
         # are assumed. GNOME/other desktops need a separate pinning implementation.
         apt_install qdbus-qt6
-        queue_desktop_task panel kde-panel.sh "$profile" "${enabled[qgis]}" "${enabled[vscode]}" "${enabled[spotify]}"
+        # A pin is wanted when the app is selected or already on the system, so
+        # --only=panel does not unpin apps that are installed. The helper still
+        # checks for the launcher itself and skips anything genuinely absent.
+        local pin_vscode=0 pin_qgis=0 pin_spotify=0
+        if has vscode || packages_installed code; then pin_vscode=1; fi
+        if has qgis || packages_installed qgis; then pin_qgis=1; fi
+        if has spotify || packages_installed spotify-client; then pin_spotify=1; fi
+        queue_desktop_task panel kde-panel.sh "$profile" "$pin_qgis" "$pin_vscode" "$pin_spotify"
     fi
     if has shortcuts; then
         # PORTABILITY: Plasma 6 virtual desktop and shortcut D-Bus APIs.

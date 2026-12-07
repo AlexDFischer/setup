@@ -16,8 +16,71 @@ Work defaults exclude Signal, QGIS, Wine, Therion/Survex, and personal Git ident
 Spotify stays enabled. Signal and QGIS cannot be enabled in work mode. Other
 `--with-NAME` and `--without-NAME` flags override defaults, regardless of their
 position. `--only=NAME,NAME` starts with just those components; overrides still
-apply. See `--help` for the component list. Disabling a component skips its setup;
+apply. Disabling a component skips its setup;
 it does not uninstall software, undo configuration, or delete existing Git settings.
+
+## Options
+
+```
+--personal / --work            Choose one profile (required)
+--with-NAME / --without-NAME   Override a component's profile default
+--only=NAME,NAME               Start with only these components enabled
+--yes                          Answer yes to apt prompts
+--dry-run                      Preview components and panel pins; make no changes
+-h, --help                     Show help
+```
+
+Every component takes the form `--with-NAME` and `--without-NAME`; the names are
+listed in the table below. Overrides apply after `--only`, so
+`--only=panel --with-vscode` enables both. `--with-NAME` cannot re-enable Signal
+or QGIS in the work profile.
+
+## Components
+
+`personal` enables every component. `work` enables the same set except the five
+marked "off". `--only=NAME,NAME` enables nothing else.
+
+| Component | Personal | Work | What it does |
+| --- | --- | --- | --- |
+| `base` | on | on | Build/Python tooling: git, pip, venv, virtualenv, build-essential, headers (ssl, ffi, bz2, ncurses, readline, sqlite, lzma), tk, libgdal, cmake, trash-cli, Chromium, Cheese, GParted |
+| `gimp` | on | on | Installs GIMP (raster image editor) |
+| `freecad` | on | on | Installs FreeCAD (3D parametric CAD) |
+| `klayout` | on | on | Installs KLayout (IC/mask layout viewer and editor) |
+| `latex` | on | on | Installs `latexmk` and `texlive-full` |
+| `cave` | on | **off** | Installs Therion and Survex (cave survey) |
+| `uv` | on | on | Installs uv to `~/.local/bin/uv` via its official installer |
+| `oomd` | on | on | Installs and starts `systemd-oomd`, keeping Debian's vendor policy |
+| `zram` | on | on | Installs `zram-tools`; lz4, 50% of RAM, priority 100 |
+| `inotify` | on | on | Sets `fs.inotify.max_user_instances=1024` and persists it |
+| `folders` | on | on | Lowercase XDG folders, merge/remove rules, and the KDE Places sidebar |
+| `wine` | on | **off** | Adds i386 multiarch, installs `wine` and `wine32:i386` |
+| `keyd` | on | on | Installs keyd and writes `/etc/keyd/default.conf` |
+| `shell-path` | on | on | Adds `~/.local/bin` to PATH in the managed `.bashrc` block |
+| `claude` | on | on | Installs Claude Code via `https://claude.ai/install.sh` |
+| `codex` | on | on | Installs Node/npm, then `@openai/codex` globally to `/usr/local` |
+| `agy` | on | on | Installs the Antigravity CLI via `https://antigravity.google/cli/install.sh` |
+| `signal` | on | **off** | Adds Signal's apt repo and key, installs `signal-desktop` |
+| `qgis` | on | **off** | Adds the QGIS repo/key, installs `qgis` and `qgis-plugin-grass` |
+| `git` | on | on | Sets `init.defaultBranch=master` and `pull.rebase=false` |
+| `git-identity` | on | **off** | Sets the personal `user.name` and `user.email` |
+| `spotify` | on | on | Adds Spotify's repo/key, installs `spotify-client` |
+| `anaconda` | on | on | Pinned Anaconda3 2025.12-2 (SHA256-verified) into `~/anaconda3` |
+| `python-packages` | on | on | NumPy, SciPy, Matplotlib, pandas, ipympl, gdsfactory in `~/.venvs/base` |
+| `prince` | on | on | Installs the pinned Debian 13 Prince 16.2 package |
+| `typst` | on | on | Installs the latest amd64 Typst binary to `~/.local/bin/typst` |
+| `vscode` | on | on | Adds Microsoft's repo/key and installs `code` |
+| `vscode-tabs` | on | on | `Ctrl+Tab` / `Ctrl+Shift+Tab` switch editor tabs in VSCode |
+| `zed` | on | on | Installs Zed via `https://zed.dev/install.sh` |
+| `zed-tabs` | on | on | `Ctrl+Tab` / `Ctrl+Shift+Tab` switch panes in Zed |
+| `konsole-tabs` | on | on | `Ctrl+Tab` / `Ctrl+Shift+Tab` switch Konsole tabs |
+| `date-locale` | on | on | Sets the KDE LC_TIME format to `en_CA.UTF-8` (`yyyy-mm-dd`) |
+| `animations` | on | on | Sets `AnimationDurationFactor=0.25` so animations run 4x faster |
+| `panel` | on | on | Replaces the bottom panel's pins (see below) |
+| `shortcuts` | on | on | Nine virtual desktops plus window/launcher shortcuts |
+
+`git`, `panel`, and `shortcuts` are the only components that change a running
+desktop session. Everything else is either a package installation or a config
+file write.
 
 System packages, repositories, keyd, zram, and systemd services run as root.
 Personal installers, Git settings, folders, Python, and KDE settings run as the
@@ -68,10 +131,19 @@ The Dolphin/KDE Places sidebar shows the lowercase names, points at the lowercas
 and Videos (KDE's user-places.xbel; a backup is kept). It is skipped until KDE
 has created that file on the first login.
 
-Panel setup replaces the bottom task manager's pins with Dolphin, Konsole,
-QGIS (personal and enabled), Firefox, VSCode (enabled), and Spotify (enabled).
+Panel setup replaces the bottom task manager's pins with the default file
+manager, Konsole, Firefox, VSCode (enabled), Zed, and KLayout, in that order,
+followed by QGIS (personal and enabled) and Spotify (enabled). The file manager
+is pinned once, through KDE's `preferred://filemanager` entry, so it follows
+whichever file manager is set as default; Dolphin is not pinned separately.
 Firefox is assumed to come with the KDE installation; Firefox ESR and Firefox
-launcher names are supported. No Zed pin is added. A panel config backup is saved.
+launcher names are supported. VSCode uses Microsoft's `com.microsoft.VSCode.desktop`
+when `code.desktop` is absent, since the `code` package ships only the former.
+Zed is pinned as `dev.zed.Zed.desktop`, the launcher ID its own installer writes
+to `~/.local/share/applications`. Optional pins (VSCode, Zed, KLayout, QGIS,
+Spotify) are added only when the launcher is actually present, so a partial run
+such as `--only=panel` still pins apps that are already installed rather than
+dropping them; a pin never points at a missing launcher. A panel config backup is saved.
 If no suitable bottom panel exists, the helper reports that and retains its
 startup entry; it does not create a panel or change its layout.
 
@@ -94,7 +166,13 @@ A failed assignment attempts to restore the previous bindings.
 
 Panel and shortcut helpers apply to a running KDE session when available;
 otherwise a one-time autostart entry applies them at login and removes itself
-only after success. The date locale is English (Canada), which this system's Qt
+only after success. Panel pins take effect immediately, with no logout and no
+plasmashell restart: after writing the launcher list through Plasma's scripting
+API, the helper re-asserts it with `kwriteconfig6 --notify` so the running task
+manager rebuilds its task model. Without that notification the pins would only
+appear at the next shell start, because the widget reads its launcher list from
+`Plasma.configuration.launchers` and updates it only on a KConfig change signal.
+The date locale is English (Canada), which this system's Qt
 and glibc both format as `yyyy-mm-dd`. Other regional formats are preserved;
 log out and back in for the date locale to apply.
 

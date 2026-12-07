@@ -117,6 +117,13 @@ sha256sum() { cat >/dev/null; return "${CHECKSUM_STATUS:-0}"; }
             fake.chmod(0o755)
             startup = root / '.config/autostart/setup-kde-panel.desktop'
             startup.parent.mkdir(parents=True)
+            data = root / '.local/share/applications'
+            data.mkdir(parents=True)
+            # Every optional launcher is present, so the flag decides the pin and
+            # the assertions do not depend on what the test host has installed.
+            for name in ('firefox-esr.desktop', 'com.microsoft.VSCode.desktop', 'dev.zed.Zed.desktop',
+                         'klayout.desktop', 'org.qgis.qgis.desktop', 'spotify.desktop'):
+                (data / name).write_text('[Desktop Entry]\n')
             env = dict(os.environ, HOME=tmp, XDG_CONFIG_HOME=str(root/'.config'), XDG_DATA_HOME=str(root/'.local/share'), PATH=f'{root}:/usr/bin:/bin', CAPTURE=str(root/'script'))
             for profile, selected in [('personal', True), ('work', False)]:
                 startup.write_text('queued')
@@ -125,12 +132,113 @@ sha256sum() { cat >/dev/null; return "${CHECKSUM_STATUS:-0}"; }
                 self.assertEqual('applications:org.qgis.qgis.desktop' in js, selected)
                 self.assertNotIn('applications:code.desktop', js)
                 self.assertIn('applications:spotify.desktop', js)
-                self.assertNotIn('zed', js.lower())
                 self.assertFalse(startup.exists())
             startup.write_text('queued')
             result = subprocess.run(['bash', str(PANEL), 'work'], env=dict(env, MOCK_RESULT='setup-panel-no-task-manager'), capture_output=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertTrue(startup.exists())
+
+    def test_panel_resolves_vscode_and_firefox_launcher_ids(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fake = root / 'qdbus6'
+            fake.write_text('#!/bin/bash\nprintf "%s" "$4" > "$CAPTURE"\necho setup-panel-ok\n')
+            fake.chmod(0o755)
+            data = root / '.local/share/applications'
+            data.mkdir(parents=True)
+            env = dict(os.environ, HOME=tmp, XDG_CONFIG_HOME=str(root/'.config'), XDG_DATA_HOME=str(root/'.local/share'), PATH=f'{root}:/usr/bin:/bin', CAPTURE=str(root/'script'))
+            # Microsoft's package ships the reverse-DNS name, not code.desktop.
+            (data / 'com.microsoft.VSCode.desktop').write_text('[Desktop Entry]\n')
+            (data / 'firefox.desktop').write_text('[Desktop Entry]\n')
+            subprocess.run(['bash', str(PANEL), 'personal', '0', '1', '0'], env=env, capture_output=True, check=True)
+            js = (root / 'script').read_text()
+            self.assertIn('applications:com.microsoft.VSCode.desktop', js)
+            self.assertNotIn('applications:code.desktop', js)
+            # firefox.desktop takes precedence over firefox-esr.desktop when present.
+            self.assertIn('applications:firefox.desktop', js)
+            self.assertNotIn('firefox-esr.desktop', js)
+            # A missing launcher is a hard error, never a silently blank pin. An
+            # empty search path cannot satisfy the lookup, and the helper must
+            # fail instead of writing a dangling launcher ID.
+            (data / 'com.microsoft.VSCode.desktop').unlink()
+            empty = root / 'empty-applications'
+            empty.mkdir()
+            result = subprocess.run(
+                ['bash', str(PANEL), 'personal', '0', '1', '0'],
+                env=dict(env, KDE_APPLICATION_DIRS=str(empty)), capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('launcher not found', result.stderr)
+
+    def test_panel_pin_order_is_fixed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fake = root / 'qdbus6'
+            fake.write_text('#!/bin/bash\nprintf "%s" "$4" > "$CAPTURE"\necho setup-panel-ok\n')
+            fake.chmod(0o755)
+            env = dict(os.environ, HOME=tmp, XDG_CONFIG_HOME=str(root/'.config'), XDG_DATA_HOME=str(root/'.local/share'), PATH=f'{root}:/usr/bin:/bin', CAPTURE=str(root/'script'))
+            # Provide every launcher so the pinned IDs are deterministic here and
+            # do not depend on which packages the test host happens to have.
+            data = root / '.local/share/applications'
+            data.mkdir(parents=True)
+            for name in ('firefox-esr.desktop', 'code.desktop', 'dev.zed.Zed.desktop',
+                         'klayout.desktop', 'org.qgis.qgis.desktop', 'spotify.desktop'):
+                (data / name).write_text('[Desktop Entry]\n')
+            # Personal with every optional pin enabled, so the full order is visible.
+            subprocess.run(['bash', str(PANEL), 'personal', '1', '1', '1'], env=env, capture_output=True, check=True)
+            js = (root / 'script').read_text()
+            order = js.split("writeConfig('launchers', '")[1].split("'")[0].split(',')
+            self.assertEqual(order, [
+                'preferred://filemanager',
+                'applications:org.kde.konsole.desktop',
+                'applications:firefox-esr.desktop',
+                'applications:code.desktop',
+                'applications:dev.zed.Zed.desktop',
+                'applications:klayout.desktop',
+                'applications:org.qgis.qgis.desktop',
+                'applications:spotify.desktop',
+            ])
+            # The file manager is pinned exactly once, via preferred://.
+            self.assertEqual(order.count('preferred://filemanager'), 1)
+            self.assertNotIn('applications:org.kde.dolphin.desktop', order)
+
+    def test_panel_notifies_running_task_manager(self):
+        # The running task manager rebuilds its task model only on a KConfig
+        # change notification, so the helper must re-assert the value through
+        # kwriteconfig6 --notify targeted at the icons-only task manager widget.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fake = root / 'qdbus6'
+            fake.write_text('#!/bin/bash\nprintf "%s" "$4" > "$CAPTURE"\necho setup-panel-ok\n')
+            fake.chmod(0o755)
+            kwrite = root / 'kwriteconfig6'
+            kwrite.write_text('#!/bin/bash\nprintf "%s\\n" "$*" >> "$CAPTURE_KWRITE"\n')
+            kwrite.chmod(0o755)
+            data = root / '.local/share/applications'
+            data.mkdir(parents=True)
+            for name in ('firefox-esr.desktop', 'dev.zed.Zed.desktop', 'klayout.desktop',
+                         'spotify.desktop'):
+                (data / name).write_text('[Desktop Entry]\n')
+            config = root / '.config/plasma-org.kde.plasma.desktop-appletsrc'
+            config.parent.mkdir(parents=True)
+            config.write_text(
+                '[Containments][1]\nplugin=org.kde.panel\n\n'
+                '[Containments][2][Applets][4]\nplugin=org.kde.plasma.pager\n\n'
+                '[Containments][2][Applets][5]\nplugin=org.kde.plasma.icontasks\n')
+            env = dict(os.environ, HOME=tmp, XDG_CONFIG_HOME=str(root/'.config'),
+                       XDG_DATA_HOME=str(root/'.local/share'),
+                       PATH=f'{root}:/usr/bin:/bin', CAPTURE=str(root/'script'),
+                       CAPTURE_KWRITE=str(root/'kwrite'))
+            subprocess.run(['bash', str(PANEL), 'personal', '0', '0', '1'],
+                           env=env, capture_output=True, check=True)
+            call = (root / 'kwrite').read_text()
+            self.assertIn('--notify', call)
+            # --file must be a basename so KConfigWatcher matches the running app.
+            self.assertIn('--file plasma-org.kde.plasma.desktop-appletsrc', call)
+            self.assertIn('--group Containments --group 2', call)
+            self.assertIn('--group Applets --group 5', call)
+            self.assertIn('--key launchers', call)
+            # The pager must not be treated as the task manager.
+            self.assertNotIn('--group 4', call)
 
     def test_configs_keep_first_backup_and_replace_content(self):
         with tempfile.TemporaryDirectory() as tmp:
