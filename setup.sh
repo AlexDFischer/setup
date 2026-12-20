@@ -21,9 +21,9 @@ Signal/QGIS cannot be enabled with --work. Disabling a component does not uninst
   -h, --help                    Show help
 
 Components:
-  base, gimp, freecad, klayout, latex, cave, uv, oomd, zram, inotify, folders,
-  wine, keyd,
-  shell-path, claude, codex, agy, signal, qgis, git, git-identity, spotify,
+  base, gimp, artcraft, freecad, klayout, latex, cave, uv, oomd, zram, inotify,
+  folders, wine, keyd,
+  shell-path, claude, codex, agy, signal, qgis, git, git-identity, gh, spotify,
   anaconda, python-packages, prince, typst, vscode, vscode-tabs, zed, zed-tabs,
   konsole-tabs, date-locale, animations, panel, shortcuts
 
@@ -35,8 +35,8 @@ with uv and activate automatically in new interactive Bash terminals.
 HELP
 }
 
-components=(base gimp freecad klayout latex cave uv oomd zram inotify folders wine keyd shell-path
-            claude codex agy signal qgis git git-identity spotify anaconda
+components=(base gimp artcraft freecad klayout latex cave uv oomd zram inotify folders wine keyd shell-path
+            claude codex agy signal qgis git git-identity gh spotify anaconda
             python-packages prince typst vscode vscode-tabs zed zed-tabs konsole-tabs date-locale animations panel shortcuts)
 declare -A enabled=() overrides=()
 profile='' dry_run=false assume_yes=false only=''
@@ -139,6 +139,22 @@ install_key() {
     # Reject an HTML error page or other invalid key before touching apt config.
     gpg --batch --show-keys "$work_directory/key.gpg" >/dev/null
     install_config "$work_directory/key.gpg" "$2"
+}
+install_github_deb() {
+    local repo=$1 base_url="https://github.com/$1/releases/latest/download"
+    local sums="$work_directory/${repo//\//-}-SHA256SUMS.txt"
+    download "$base_url/SHA256SUMS.txt" "$sums"
+    local line sha asset
+    line=$(awk '{ sub(/\r$/, ""); sub(/^\*/, "", $2) } $2 ~ /-linux-x86_64\.deb$/ { print $1, $2; exit }' "$sums")
+    [[ -n $line ]] || fail "No linux-x86_64.deb entry found in $repo SHA256SUMS.txt."
+    read -r sha asset <<< "$line"
+    [[ $sha =~ ^[0-9a-fA-F]{64}$ && $asset =~ ^[A-Za-z0-9._+-]+-linux-x86_64\.deb$ && $asset != .* ]] ||
+        fail "Invalid SHA256SUMS.txt entry for $repo: $line"
+    local deb="$work_directory/$asset"
+    download "$base_url/$asset" "$deb"
+    printf '%s  %s\n' "$sha" "$deb" | sha256sum --check
+    chmod 0644 "$deb"
+    apt_install "$deb"
 }
 
 queue_desktop_task() {
@@ -244,6 +260,12 @@ main() {
             chromium cheese gparted
     fi
     if has gimp; then apt_install gimp; fi
+    if has artcraft; then
+        # PORTABILITY: linux-x86_64 .deb packages from Storytold's GitHub releases
+        # (amd64 only; verify Debian/Ubuntu library dependencies on other releases).
+        install_github_deb storytold/craft-launcher
+        install_github_deb storytold/photocraft
+    fi
     if has freecad; then apt_install freecad; fi
     if has klayout; then apt_install klayout; fi
     if has latex; then apt_install latexmk texlive-full; fi
@@ -336,6 +358,21 @@ CONFIG
     if has git-identity; then
         as_user git config --global user.name 'Alex Fischer'
         as_user git config --global user.email alexander.fischer3@gmail.com
+    fi
+    if has gh; then
+        # PORTABILITY: GitHub CLI's stable suite is a vendor label, not the Debian
+        # release codename; this entry selects amd64 only.
+        install_key https://cli.github.com/packages/githubcli-archive-keyring.gpg /etc/apt/keyrings/githubcli-archive-keyring.gpg binary
+        write_config /etc/apt/sources.list.d/github-cli.sources <<'CONFIG'
+Types: deb
+URIs: https://cli.github.com/packages
+Suites: stable
+Components: main
+Architectures: amd64
+Signed-By: /etc/apt/keyrings/githubcli-archive-keyring.gpg
+CONFIG
+        apt_updated=false
+        apt_install gh
     fi
     if has spotify; then
         # PORTABILITY: Spotify's upstream repository here is amd64-only; its

@@ -45,6 +45,7 @@ marked "off". `--only=NAME,NAME` enables nothing else.
 | --- | --- | --- | --- |
 | `base` | on | on | Build/Python tooling: git, pip, venv, virtualenv, build-essential, headers (ssl, ffi, bz2, ncurses, readline, sqlite, lzma), tk, libgdal, cmake, trash-cli, Chromium, Cheese, GParted |
 | `gimp` | on | on | Installs GIMP (raster image editor) |
+| `artcraft` | on | on | Installs the latest amd64 ArtCraft Launcher and PhotoCraft `.deb` packages from GitHub releases (SHA256-verified) |
 | `freecad` | on | on | Installs FreeCAD (3D parametric CAD) |
 | `klayout` | on | on | Installs KLayout (IC/mask layout viewer and editor); pinned to the panel in work only |
 | `latex` | on | on | Installs `latexmk` and `texlive-full` |
@@ -64,6 +65,7 @@ marked "off". `--only=NAME,NAME` enables nothing else.
 | `qgis` | on | **off** | Adds the QGIS repo/key, installs `qgis` and `qgis-plugin-grass` |
 | `git` | on | on | Sets `init.defaultBranch=master` and `pull.rebase=false` |
 | `git-identity` | on | **off** | Sets the personal `user.name` and `user.email` |
+| `gh` | on | on | Adds GitHub CLI's repo/key and installs `gh` |
 | `spotify` | on | on | Adds Spotify's repo/key, installs `spotify-client`; pinned to the panel in personal only |
 | `anaconda` | on | on | Pinned Anaconda3 2025.12-2 (SHA256-verified) into `~/anaconda3` |
 | `python-packages` | on | on | NumPy, SciPy, Matplotlib, pandas, ipympl, gdsfactory in `~/.venvs/base` |

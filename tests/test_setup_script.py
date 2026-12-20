@@ -65,6 +65,20 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(result.stdout, 'Profile: work\n  animations\n')
         result = self.run_setup('--personal', '--without-animations', '--dry-run')
         self.assertNotIn('  animations\n', result.stdout)
+        for profile in ('--personal', '--work'):
+            result = self.run_setup(profile, '--dry-run')
+            self.assertIn('  artcraft\n', result.stdout)
+        result = self.run_setup('--work', '--only=artcraft', '--dry-run')
+        self.assertEqual(result.stdout, 'Profile: work\n  artcraft\n')
+        result = self.run_setup('--personal', '--without-artcraft', '--dry-run')
+        self.assertNotIn('  artcraft\n', result.stdout)
+        for profile in ('--personal', '--work'):
+            result = self.run_setup(profile, '--dry-run')
+            self.assertIn('  gh\n', result.stdout)
+        result = self.run_setup('--work', '--only=gh', '--dry-run')
+        self.assertEqual(result.stdout, 'Profile: work\n  gh\n')
+        result = self.run_setup('--personal', '--without-gh', '--dry-run')
+        self.assertNotIn('  gh\n', result.stdout)
 
     def test_invalid_flags_and_forbidden_work_apps(self):
         for args in [(), ('--personal', '--work'), ('--work', '--with-qgis'), ('--work', '--only=signal'), ('--work', '--with-unknown')]:
@@ -324,3 +338,57 @@ write_kde_config kdeglobals KDE AnimationDurationFactor 0.25
             content = (config_dir / 'kdeglobals').read_text()
             self.assertIn('[KDE]', content)
             self.assertIn('AnimationDurationFactor=0.25', content)
+
+    def test_install_github_deb_verifies_checksum_and_installs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            payload = b'fake-deb-content'
+            import hashlib
+            digest = hashlib.sha256(payload).hexdigest()
+            (root / 'fixture.deb').write_bytes(payload)
+            (root / 'SHA256SUMS.txt').write_text(
+                f'{"0" * 64}  photocraft-0.24.6-linux-x86_64.deb.asc\n'
+                f'{digest}  photocraft-0.24.6-linux-x86_64.deb\n'
+            )
+            code = r'''source "$1"
+root=$2
+work_directory=$root/work
+mkdir -p "$work_directory"
+download() {
+    printf '%s\n' "$1" >> "$root/downloads.log"
+    case "$1" in
+        */SHA256SUMS.txt) cp "$root/SHA256SUMS.txt" "$2" ;;
+        */photocraft-0.24.6-linux-x86_64.deb) cp "$root/fixture.deb" "$2" ;;
+        *) return 22 ;;
+    esac
+}
+apt_install() { printf '%s\n' "$*" >> "$root/apt.log"; }
+install_github_deb storytold/photocraft
+'''
+            result = subprocess.run(['bash', '-c', code, 'test', str(SCRIPT), tmp], text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            deb_path = root / 'work/photocraft-0.24.6-linux-x86_64.deb'
+            self.assertEqual((root / 'downloads.log').read_text().splitlines(), [
+                'https://github.com/storytold/photocraft/releases/latest/download/SHA256SUMS.txt',
+                'https://github.com/storytold/photocraft/releases/latest/download/photocraft-0.24.6-linux-x86_64.deb',
+            ])
+            self.assertEqual((root / 'apt.log').read_text().strip(), str(deb_path))
+            self.assertEqual(deb_path.stat().st_mode & 0o777, 0o644)
+
+            # Corrupt checksum must fail before apt_install is called.
+            (root / 'apt.log').unlink()
+            (root / 'SHA256SUMS.txt').write_text(
+                f'{"f" * 64}  photocraft-0.24.6-linux-x86_64.deb\n'
+            )
+            result = subprocess.run(['bash', '-c', code, 'test', str(SCRIPT), tmp], text=True, capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse((root / 'apt.log').exists())
+
+            # Missing linux-x86_64.deb entry must fail before downloading a deb.
+            (root / 'SHA256SUMS.txt').write_text(
+                f'{digest}  photocraft-0.24.6-linux-aarch64.deb\n'
+            )
+            result = subprocess.run(['bash', '-c', code, 'test', str(SCRIPT), tmp], text=True, capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('No linux-x86_64.deb entry', result.stderr)
+            self.assertFalse((root / 'apt.log').exists())
